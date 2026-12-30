@@ -22,7 +22,7 @@ Klipper_ESP32 is an experimental wrapper for the Klipper protocol, enabling comm
 
 ## Klipper Submodule Integration
 
-⚠️ **Important:** This project includes a specifically configured version of Klipper as a Git submodule. **Do NOT** download or use Klipper from the main repository. Always use the Klipper version included in this project (`components/klipper/klipper/`) as it has been modified and configured specifically for ESP32 compatibility.
+⚠️ **Important:** Klipper is included as a Git submodule in `components/klipper/klipper/`, pinned to the unmodified upstream release `v0.14.0`. All ESP32-specific code lives outside of it, in `components/klipper/board/` and the CMake scripts. Do not move the submodule to another Klipper version without adapting that code.
 
 This project includes the complete Klipper firmware as a Git submodule located in `components/klipper/klipper/`. The CMake build system has been specifically designed to:
 

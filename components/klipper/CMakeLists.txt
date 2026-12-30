@@ -58,7 +58,7 @@ if(NOT EXISTS ${CTR_FILE})
 #include "command.h"
 
 const struct command_parser command_index[] = {};
-const uint8_t command_index_size = 0;
+const uint16_t command_index_size = 0;
 const uint8_t command_identify_data[] = {0};
 const uint32_t command_identify_size = 0;
 
@@ -82,6 +82,10 @@ idf_component_register(
         board
     REQUIRES driver esp_adc vfs esp_system
 )
+
+# Force-included first in every Klipper file, see the header for the reason
+target_compile_options(${COMPONENT_LIB} PRIVATE
+    -include "${CMAKE_CURRENT_SOURCE_DIR}/board/idf_compat.h")
 
 add_custom_command(
     TARGET ${COMPONENT_LIB} PRE_BUILD

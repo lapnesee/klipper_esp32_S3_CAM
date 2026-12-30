@@ -90,7 +90,7 @@ def process_ctr_data(ctr_data):
     return ctr_text
 
 
-def run_buildcommands(python_exe, script_path, tools_string, txt_file, output_file, dict_file):
+def run_buildcommands(python_exe, script_path, tools_string, txt_file, output_file, dict_file, kconfig_file):
     """Run the buildcommands.py script to generate the final C file."""
     
     # Fix the sys.path issue for msgproto import
@@ -104,7 +104,13 @@ import sys
 import os
 sys.path.insert(0, r"{klippy_dir}")
 os.chdir(r"{script_dir}")
-exec(open(r"{script_path}").read())
+buildcommands = {{'__name__': 'buildcommands'}}
+exec(open(r"{script_path}").read(), buildcommands)
+# Windows tools end their lines with CRLF; a stray CR in the reported tool
+# versions would break the generated C file
+check_output = buildcommands['check_output']
+buildcommands['check_output'] = lambda prog: check_output(prog).replace('\\r', '')
+buildcommands['main']()
 '''
     
     wrapper_file = output_file + '.wrapper.py'
@@ -114,6 +120,7 @@ exec(open(r"{script_path}").read())
     cmd = [
         python_exe, wrapper_file,
         '-d', dict_file,
+        '-k', kconfig_file,
         '-t', tools_string,
         txt_file,
         output_file
@@ -215,6 +222,12 @@ def main():
     script_path = os.path.join(args.component_dir, 'klipper', 'scripts', 'buildcommands.py')
     output_file = os.path.join(args.build_dir, 'compile_time_request.c')
     dict_file = os.path.join(args.build_dir, 'klipper.dict')
+
+    # buildcommands.py embeds a Klipper defconfig in the data dictionary. This
+    # port is configured by ESP-IDF instead, so report an empty one.
+    kconfig_file = os.path.join(args.build_dir, 'klipper.defconfig')
+    with open(kconfig_file, 'w'):
+        pass
     
     # Check if buildcommands.py exists
     if not os.path.exists(script_path):
@@ -222,7 +235,7 @@ def main():
     
     # Run buildcommands.py - this will raise an exception if it fails
     run_buildcommands(args.python, script_path, args.tools_string, 
-                     txt_file, output_file, dict_file)
+                     txt_file, output_file, dict_file, kconfig_file)
     
     print(f'Successfully generated {output_file}')
     return 0
