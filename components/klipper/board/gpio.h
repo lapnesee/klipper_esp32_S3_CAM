@@ -20,6 +20,7 @@ struct gpio_out {
 };
 
 
+void gpio_check_pin(uint32_t pin);
 struct gpio_out gpio_out_setup(uint32_t gpio_num, uint32_t val);
 void gpio_out_reset(struct gpio_out g, uint32_t val);
 void gpio_out_toggle_noirq(struct gpio_out g);

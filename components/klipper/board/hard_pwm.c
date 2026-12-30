@@ -17,13 +17,22 @@
 #include <string.h>
 
 #include "driver/ledc.h"
+#include "soc/soc.h" // APB_CLK_FREQ
 #include "esp_err.h"
 #include "hal/ledc_types.h"
 
-#define PWM_MAX (1 << 13)
+// Duty range seen by the host. The hardware resolution depends on the
+// frequency: gpio_pwm_write() converts the value.
+#define PWM_MAX_BITS 13
+#define PWM_MAX (1 << PWM_MAX_BITS)
 DECL_CONSTANT("PWM_MAX", PWM_MAX);
 
-// Resource tracking with thread safety
+// The camera driver generates its clock with the first timer and channel in the
+// usual ESP32-S3 camera settings: leave them alone
+#define PWM_FIRST_TIMER LEDC_TIMER_1
+#define PWM_FIRST_CHANNEL LEDC_CHANNEL_1
+
+// Resource tracking
 static struct {
     uint8_t next_timer;
     uint8_t next_channel; 
@@ -31,6 +40,7 @@ static struct {
     uint8_t timer_used[LEDC_TIMER_MAX];
     uint8_t timer_hw_configured[LEDC_TIMER_MAX]; // hardware ledc_timer_config done
     uint8_t channel_used[LEDC_CHANNEL_MAX];
+    uint8_t channel_bits[LEDC_CHANNEL_MAX]; // duty resolution
     uint8_t initialized;
 } pwm_state = {0};
 
@@ -48,13 +58,13 @@ static void pwm_init(void) {
 // Returns timer index, or -1 if none available.
 static int find_or_allocate_timer(uint32_t freq_hz) {
     // Reuse an already-configured timer with the same frequency
-    for (int i = 0; i < LEDC_TIMER_MAX; i++) {
+    for (int i = PWM_FIRST_TIMER; i < LEDC_TIMER_MAX; i++) {
         if (pwm_state.timer_used[i] && pwm_state.timer_frequencies[i] == freq_hz) {
             return i;
         }
     }
     // Allocate a new timer slot
-    for (int i = 0; i < LEDC_TIMER_MAX; i++) {
+    for (int i = PWM_FIRST_TIMER; i < LEDC_TIMER_MAX; i++) {
         if (!pwm_state.timer_used[i]) {
             pwm_state.timer_used[i] = 1;
             pwm_state.timer_hw_configured[i] = 0; // mark as needing HW init
@@ -67,13 +77,26 @@ static int find_or_allocate_timer(uint32_t freq_hz) {
 
 // Allocate a channel
 static int allocate_channel(void) {
-    for (int i = 0; i < LEDC_CHANNEL_MAX; i++) {
+    for (int i = PWM_FIRST_CHANNEL; i < LEDC_CHANNEL_MAX; i++) {
         if (!pwm_state.channel_used[i]) {
             pwm_state.channel_used[i] = 1;
             return i;
         }
     }
     return -1; // No available channels
+}
+
+// Return the best duty resolution (in bits) available at a frequency
+static uint32_t pwm_resolution(uint32_t freq_hz) {
+    uint32_t bits = ledc_find_suitable_duty_resolution(APB_CLK_FREQ, freq_hz);
+    // Zero means too slow for this clock: ledc_timer_config() finds another one
+    return bits && bits < PWM_MAX_BITS ? bits : PWM_MAX_BITS;
+}
+
+// Convert a host value (0 to PWM_MAX) to a hardware duty
+static uint32_t pwm_duty(uint32_t bits, uint32_t val) {
+    uint32_t shift = PWM_MAX_BITS - bits;
+    return (val + ((1 << shift) >> 1)) >> shift;
 }
 
 struct gpio_pwm gpio_pwm_setup(uint32_t pin, uint32_t cycle_time, uint16_t val) {
@@ -83,9 +106,7 @@ struct gpio_pwm gpio_pwm_setup(uint32_t pin, uint32_t cycle_time, uint16_t val) 
     pwm_init();
     
     // Validate parameters
-    if (pin >= GPIO_NUM_MAX) {
-        shutdown("Invalid PWM pin");
-    }
+    gpio_check_pin(pin);
     
     if (val > PWM_MAX) {
         shutdown("Invalid PWM value");
@@ -119,12 +140,14 @@ struct gpio_pwm gpio_pwm_setup(uint32_t pin, uint32_t cycle_time, uint16_t val) 
     
     irq_restore(flag);
     
+    uint32_t bits = pwm_resolution(freq_hz);
+
     // Configure timer hardware only on first use
     if (!pwm_state.timer_hw_configured[timer_num]) {
         ledc_timer_config_t timer_config = {
             .speed_mode = LEDC_LOW_SPEED_MODE,
             .timer_num = timer_num,
-            .duty_resolution = LEDC_TIMER_13_BIT,
+            .duty_resolution = bits,
             .freq_hz = freq_hz,
             .clk_cfg = LEDC_AUTO_CLK
         };
@@ -144,7 +167,7 @@ struct gpio_pwm gpio_pwm_setup(uint32_t pin, uint32_t cycle_time, uint16_t val) 
         .timer_sel = timer_num,
         .intr_type = LEDC_INTR_DISABLE,
         .gpio_num = pin,
-        .duty = val,
+        .duty = pwm_duty(bits, val),
         .hpoint = 0
     };
     
@@ -157,6 +180,7 @@ struct gpio_pwm gpio_pwm_setup(uint32_t pin, uint32_t cycle_time, uint16_t val) 
         shutdown("Failed to configure PWM channel");
     }
 
+    pwm_state.channel_bits[channel_num] = bits;
     g.channel = channel_num;
     return g;
 }
@@ -172,7 +196,8 @@ void gpio_pwm_write(struct gpio_pwm g, uint16_t val) {
         shutdown("PWM value out of range");
     }
     
-    esp_err_t ret = ledc_set_duty(LEDC_LOW_SPEED_MODE, g.channel, val);
+    esp_err_t ret = ledc_set_duty(LEDC_LOW_SPEED_MODE, g.channel,
+                                  pwm_duty(pwm_state.channel_bits[g.channel], val));
     if (ret != ESP_OK) {
         shutdown("Failed to set PWM duty");
     }
