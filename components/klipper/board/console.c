@@ -199,11 +199,15 @@ void console_io_task(void)
     // Clear the event first: one that comes later causes another run
     console_event = 0;
 
-    // RX: feed each byte into serial_irq framing
+    // RX: feed each byte into serial_irq framing.  The USB driver stops a read
+    // at the end of its ring buffer: read twice to also get what follows, or it
+    // would wait for the next event (up to 100ms).
     uint8_t rxbuf[CONFIG_KLIPPER_CONSOLE_RX_BUFFER_SIZE];
-    int n = console_read(rxbuf, sizeof(rxbuf));
-    for (int i = 0; i < n; i++)
-        serial_rx_byte(rxbuf[i]);
+    for (int pass = 0; pass < 2; pass++) {
+        int n = console_read(rxbuf, sizeof(rxbuf));
+        for (int i = 0; i < n; i++)
+            serial_rx_byte(rxbuf[i]);
+    }
 
     // TX: drain bytes queued by serial_irq.c.  A block that does not fit in the
     // driver buffer is kept: the driver signals an event when it frees space.
