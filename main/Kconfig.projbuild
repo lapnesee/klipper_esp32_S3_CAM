@@ -1462,6 +1462,15 @@ menu "Klipper Firmware Configuration"
                 Size of UART receive buffer
     endmenu
     
+    config KLIPPER_ESP32S3_CAM_PINS
+        bool "Refuse the pins used by an ESP32-S3-CAM board"
+        depends on IDF_TARGET_ESP32S3
+        default y
+        help
+            Leave only GPIO 1, 2, 14, 21, 41, 42 and 47 to Klipper. The others
+            are wired to the camera, the SD card, the memories, USB or UART0,
+            or select the boot mode. Disable this for another ESP32-S3 board.
+
     # Console Buffer Configuration
     config KLIPPER_CONSOLE_RX_BUFFER_SIZE
         int "Console RX Buffer Size"

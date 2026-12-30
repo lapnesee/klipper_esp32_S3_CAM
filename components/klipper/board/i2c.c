@@ -44,6 +44,8 @@ struct i2c_config i2c_setup(uint32_t bus, uint32_t rate, uint8_t addr) {
 
   // Reuse existing bus handle if already initialized for this port
   if (!i2c_bus_handles[bus]) {
+      gpio_check_pin(info->sda_pin);
+      gpio_check_pin(info->scl_pin);
       i2c_master_bus_config_t i2c_mst_config = {
           .clk_source = I2C_CLK_SRC_DEFAULT,
           .i2c_port = info->port,

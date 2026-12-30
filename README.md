@@ -15,9 +15,9 @@ Klipper_ESP32 is an experimental wrapper for the Klipper protocol, enabling comm
 
 ## Prerequisites
 
-- **ESP-IDF v5.2.1 or newer:** Install and set up the [ESP-IDF](https://github.com/espressif/esp-idf.git) development environment.
+- **ESP-IDF v5.4 or newer (tested with v5.5.7):** Install and set up the [ESP-IDF](https://github.com/espressif/esp-idf.git) development environment.
 - **Klipper Firmware Source:** The Klipper source is included as a submodule.
-- **Supported Hardware:** ESP32-based development boards.
+- **Supported Hardware:** ESP32-S3-CAM boards with an ESP32-S3-WROOM-1-N16R8 module. Other boards need other settings, see below.
 - **Python 3:** Required for the build process and Klipper's build scripts.
 
 ## Klipper Submodule Integration
@@ -47,8 +47,8 @@ This project includes the complete Klipper firmware as a Git submodule located i
 
 1. **Clone the Repository (with Submodules):**
     ```bash
-    git clone --recursive https://github.com/nikhil-robinson/klipper_esp32
-    cd klipper_esp32
+    git clone --recursive https://github.com/lapnesee/klipper_esp32_S3_CAM
+    cd klipper_esp32_S3_CAM
     ```
 
 2. **Set Up ESP-IDF:**
@@ -60,6 +60,11 @@ This project includes the complete Klipper firmware as a Git submodule located i
       ```
 
 3. **Configure the Project:**
+    - Select the chip. This also applies the settings of the N16R8 module (`sdkconfig.defaults.esp32s3`):
+      ```bash
+      idf.py set-target esp32s3
+      ```
+    - By default, Klipper can only use GPIO 1, 2, 14, 21, 41, 42 and 47. For an ESP32-S3 board without a camera, disable "Refuse the pins used by an ESP32-S3-CAM board" in the menu below.
     - You may customize build options using:
       ```bash
       idf.py menuconfig
@@ -78,6 +83,10 @@ This project includes the complete Klipper firmware as a Git submodule located i
       ```
 
 6. **Configure Klipper:**
+    - Set `restart_method: command` in the `[mcu]` section of the board.
+    - All outputs are off (weakly pulled to ground) until Klipper turns them on, and again if the firmware crashes or restarts. Keep `value: 0` and `shutdown_value: 0`, the Klipper defaults.
+    - Add an external pull-down resistor to each power output: nothing holds the pins during the first moments after a reset or when the board is not powered.
+    - Thermistors: the ADC saturates at about 3.1V. Choose a pull-up resistor that keeps the voltage below it at the lowest temperature.
     - Edit `printer.cfg` to match your printer's hardware and requirements.
     - Refer to the example configs in `components/klipper/klipper/config/`.
 

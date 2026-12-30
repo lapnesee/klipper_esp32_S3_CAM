@@ -174,7 +174,6 @@ void irq_restore(irqstatus_t flag) {
 
 // Called in a loop by run_tasks() until a task has to run
 void irq_wait(void) {
-    // Feed the task watchdog.  sched_main() never returns.
     esp_task_wdt_reset();
 
     if (timer_pending()) {
@@ -195,4 +194,9 @@ void irq_poll(void) {
     if (timer_pending())
         timer_dispatch();
 }
-DECL_TASK(irq_poll);
+
+// Feed the task watchdog when the board is too busy to call irq_wait()
+void watchdog_task(void) {
+    esp_task_wdt_reset();
+}
+DECL_TASK(watchdog_task);

@@ -14,7 +14,12 @@
 #include "sched.h"      // sched_shutdown
 #include "internal.h"   // try_shutdown, DECL_CONSTANT
 
-DECL_CONSTANT("ADC_MAX", 4095);
+#define ADC_MAX 4095
+DECL_CONSTANT("ADC_MAX", ADC_MAX);
+
+// Klipper expects ADC_MAX for the supply voltage of the sensors. The converter
+// saturates below it, at about 3.1V.
+#define ADC_SUPPLY_MV 3300
 
 typedef struct
 {
@@ -102,6 +107,8 @@ struct gpio_adc gpio_adc_setup(uint32_t pin)
     shutdown("Not a valid ADC pin");
   }
 
+  gpio_check_pin(pin);
+
   // adc_oneshot_unit_handle_t adc_handle;
   adc_oneshot_unit_init_cfg_t init_config1 = {
       .unit_id = adc->unit,
@@ -129,7 +136,20 @@ struct gpio_adc gpio_adc_setup(uint32_t pin)
     goto fail;
   }
 
-  return (struct gpio_adc){.handle = adc_handles[adc->unit], .chan = adc->channel};
+  adc_cali_handle_t cali = NULL;
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+  adc_cali_curve_fitting_config_t cali_config = {
+      .unit_id = adc->unit,
+      .chan = adc->channel,
+      .atten = config.atten,
+      .bitwidth = config.bitwidth,
+  };
+  if (adc_cali_create_scheme_curve_fitting(&cali_config, &cali) != ESP_OK)
+    cali = NULL;
+#endif
+
+  return (struct gpio_adc){.handle = adc_handles[adc->unit],
+                           .chan = adc->channel, .cali = cali};
 
 fail:
   shutdown("Failed to initialize ADC unit");
@@ -151,7 +171,14 @@ uint16_t gpio_adc_read(struct gpio_adc g)
     try_shutdown("Error on analog read");
     return 0;
   }
-  return (uint16_t)adc_raw;
+
+  // Keep a saturated value as is: it reveals a disconnected sensor
+  int mv;
+  if (!g.cali || adc_raw >= ADC_MAX
+      || adc_cali_raw_to_voltage(g.cali, adc_raw, &mv) != ESP_OK)
+    return adc_raw;
+  int value = (mv * ADC_MAX + ADC_SUPPLY_MV / 2) / ADC_SUPPLY_MV;
+  return value > ADC_MAX ? ADC_MAX : value;
 }
 
 // Cancel a sample that may have been started with gpio_adc_sample()

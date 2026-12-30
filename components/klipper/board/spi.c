@@ -91,6 +91,9 @@ static spi_device_handle_t spi_get_device(uint32_t bus_id, uint8_t mode, uint32_
 
     // Initialize bus only once
     if (!info->initialized) {
+        gpio_check_pin(info->miso_pin);
+        gpio_check_pin(info->mosi_pin);
+        gpio_check_pin(info->sck_pin);
         spi_bus_config_t buscfg = {
             .miso_io_num = info->miso_pin,
             .mosi_io_num = info->mosi_pin,

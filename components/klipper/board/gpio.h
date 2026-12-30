@@ -21,6 +21,7 @@ struct gpio_out {
 
 
 void gpio_check_pin(uint32_t pin);
+void gpio_outputs_off(void);
 struct gpio_out gpio_out_setup(uint32_t gpio_num, uint32_t val);
 void gpio_out_reset(struct gpio_out g, uint32_t val);
 void gpio_out_toggle_noirq(struct gpio_out g);
@@ -43,6 +44,7 @@ void gpio_pwm_write(struct gpio_pwm g, uint16_t val);
 struct gpio_adc {
   adc_oneshot_unit_handle_t handle;
   adc_channel_t chan;
+  adc_cali_handle_t cali; // NULL if the chip has no calibration data
 };
 struct gpio_adc gpio_adc_setup(uint32_t pin);
 uint32_t gpio_adc_sample(struct gpio_adc g);

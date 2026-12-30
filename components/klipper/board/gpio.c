@@ -8,6 +8,7 @@
 // software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
 // CONDITIONS OF ANY KIND, either express or implied.
 
+#include "board_pins.h" // pin_off
 #include "gpio.h" // gpio_out_setup
 #include "irq.h"  // irq_save
 #include "command.h"    // shutdown
@@ -19,12 +20,13 @@
 #include "soc/gpio_struct.h"
 #include "soc/gpio_sig_map.h" // SIG_GPIO_OUT_IDX
 #include "soc/io_mux_reg.h" // PIN_FUNC_GPIO
+#include <stdbool.h>
 
 /****************************************************************
  * Pin mappings
  ****************************************************************/
 
-DECL_ENUMERATION_RANGE("pin", "GPIO_NUM_0", 0, GPIO_NUM_MAX-1);
+DECL_ENUMERATION_RANGE("pin", "GPIO_NUM_0", 0, GPIO_NUM_MAX);
 
 gpio_dev_t *hw = &GPIO;
 
@@ -34,19 +36,62 @@ gpio_dev_t *hw = &GPIO;
 
 static struct gpio_line gpio_lines[GPIO_NUM_MAX];
 
-// Refuse the pins that would cut the flash memory or the link to the host
+// Return true if the pin carries the link to the host
+static bool is_usb_pin(uint32_t pin) {
+#ifdef CONFIG_KLIPPER_CONSOLE_USB_CDC
+  return pin == USB_INT_PHY0_DM_GPIO_NUM || pin == USB_INT_PHY0_DP_GPIO_NUM;
+#else
+  return false;
+#endif
+}
+
+// Refuse the pins that the board needs for something else
 void gpio_check_pin(uint32_t pin) {
   if (pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_GPIO(pin)) {
     shutdown("Invalid GPIO pin");
   }
-#ifdef CONFIG_KLIPPER_CONSOLE_USB_CDC
-  if (pin == USB_INT_PHY0_DM_GPIO_NUM || pin == USB_INT_PHY0_DP_GPIO_NUM) {
+  if (is_usb_pin(pin)) {
     shutdown("GPIO pin used by USB");
   }
-#endif
+  if (CAMERA_PINS & BIT64(pin)) {
+    shutdown("GPIO pin used by the camera");
+  }
+  if (BOARD_PINS & BIT64(pin)) {
+    shutdown("GPIO pin reserved by the board");
+  }
   if (esp_gpio_is_reserved(BIT64(pin))) {
     shutdown("GPIO pin already in use");
   }
+}
+
+// Turn off all outputs until the host asks for something else. A restart of the
+// software does not reset the pins: they would keep driving their last level.
+void gpio_outputs_off(void) {
+  // Choose the pins on the first call, at startup: only the memories have
+  // reserved theirs by then. The PWM driver also reserves the pins it uses.
+  static uint64_t pins;
+  if (!pins) {
+    for (uint32_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
+      if (GPIO_IS_VALID_OUTPUT_GPIO(pin) && !is_usb_pin(pin)
+          && !((CAMERA_PINS | BOARD_PINS) & BIT64(pin))
+          && !esp_gpio_is_reserved(BIT64(pin))) {
+        pins |= BIT64(pin);
+      }
+    }
+  }
+  for (uint32_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
+    if (pins & BIT64(pin)) {
+      pin_off(hw, pin);
+    }
+  }
+}
+
+// Turn off all outputs as soon as the firmware crashes, before the ESP-IDF
+// prints its report
+void __real_esp_panic_handler(void *info);
+void __wrap_esp_panic_handler(void *info) {
+  gpio_outputs_off();
+  __real_esp_panic_handler(info);
 }
 
 struct gpio_out gpio_out_setup(uint32_t gpio_num, uint32_t val) {

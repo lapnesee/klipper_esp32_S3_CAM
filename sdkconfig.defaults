@@ -4,3 +4,11 @@ CONFIG_FREERTOS_HZ=1000
 # mixed with Klipper's binary protocol
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# Restart the board if the Klipper task is blocked for 5 seconds. Do not watch
+# the idle tasks: Klipper may keep its core busy without being blocked.
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n
+
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
