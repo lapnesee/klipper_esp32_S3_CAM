@@ -74,6 +74,15 @@ target_link_options(${COMPONENT_LIB} INTERFACE
 # compile_time_request.c is generated from the compiled Klipper objects, so it
 # must be built after them. Keep it in a library of its own: a single build is
 # then enough, and it is generated again whenever a Klipper file changes.
+#
+# generic/serial_irq.c always reports a baud rate. Leave it out on USB, like the
+# other Klipper USB boards: the host would take the link for a slow one, get
+# negative round trip times and a wrong clock, and send commands too late
+# ("Timer too close").
+set(EXTRACT_OPTIONS)
+if(CONFIG_KLIPPER_CONSOLE_USB_CDC)
+    list(APPEND EXTRACT_OPTIONS --skip-constant SERIAL_BAUD)
+endif()
 add_custom_command(
     OUTPUT ${CTR_FILE}
     BYPRODUCTS
@@ -86,6 +95,7 @@ add_custom_command(
         "${CMAKE_C_COMPILER};${CMAKE_ASM_COMPILER};${CMAKE_LINKER};${CMAKE_OBJCOPY};${CMAKE_OBJDUMP};${CMAKE_STRIP}"
         --python ${Python3_EXECUTABLE}
         --objcopy ${CMAKE_OBJCOPY}
+        ${EXTRACT_OPTIONS}
     DEPENDS
         ${COMPONENT_LIB}
         $<TARGET_FILE:${COMPONENT_LIB}>

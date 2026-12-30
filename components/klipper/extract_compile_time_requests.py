@@ -69,7 +69,7 @@ def extract_ctr_sections(obj_files, objcopy_cmd):
     return ctr_data
 
 
-def process_ctr_data(ctr_data):
+def process_ctr_data(ctr_data, skip_constants=()):
     """Process the raw CTR data like the Makefile: tr -s '\0' '\n'"""
     if not ctr_data:
         return b''
@@ -81,6 +81,8 @@ def process_ctr_data(ctr_data):
     try:
         lines = ctr_text.decode('utf-8', errors='ignore').strip().split('\n')
         lines = [line.strip() for line in lines if line.strip()]
+        skipped = [['DECL_CONSTANT', name] for name in skip_constants]
+        lines = [line for line in lines if line.split()[:2] not in skipped]
         ctr_text = '\n'.join(lines).encode('utf-8')
     except Exception as e:
         print(f'Warning: Error processing CTR text: {e}')
@@ -178,6 +180,8 @@ def main():
     parser.add_argument('tools_string', help='Semicolon-separated tool paths')
     parser.add_argument('--python', default=sys.executable, help='Python executable to use')
     parser.add_argument('--objcopy', help='objcopy command to use')
+    parser.add_argument('--skip-constant', action='append', default=[],
+                        help='Constant to leave out of the data dictionary')
     
     args = parser.parse_args()
     
@@ -207,7 +211,7 @@ def main():
     ctr_data = extract_ctr_sections(obj_files, args.objcopy)
     
     # Process the data
-    ctr_text = process_ctr_data(ctr_data)
+    ctr_text = process_ctr_data(ctr_data, args.skip_constant)
     
     # Write compile_time_request.txt
     txt_file = os.path.join(args.build_dir, 'compile_time_request.txt')
