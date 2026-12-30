@@ -13,6 +13,6 @@ irqstatus_t irq_save(void);
 void irq_restore(irqstatus_t flag);
 void irq_wait(void);
 void irq_poll(void);
-void clear_active_irq(void);
+void irq_wake_from_isr(BaseType_t *task_woken);
 
 #endif // irq.h

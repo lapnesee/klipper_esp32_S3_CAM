@@ -91,6 +91,7 @@ This project includes the complete Klipper firmware as a Git submodule located i
 
 - **Build Errors:** Ensure ESP-IDF is correctly installed and environment variables are set.
 - **Connection Issues:** Verify the correct COM port and USB drivers.
+- **Logs:** Klipper uses the native USB port. The ESP-IDF logs go to UART0 (the USB-serial port on most boards).
 - **Firmware Not Responding:** Double-check wiring, power supply, and configuration files.
 
 ---
