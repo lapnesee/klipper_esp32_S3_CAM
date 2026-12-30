@@ -5,6 +5,7 @@ set(SOURCES
     board/console.c
     board/gpio.c
     board/hard_pwm.c
+    board/host_watch.c
     board/i2c.c
     board/internal.c
     board/spi.c
@@ -62,6 +63,11 @@ idf_component_register(
 # Force-included first in every Klipper file, see the header for the reason
 target_compile_options(${COMPONENT_LIB} PRIVATE
     -include "${CMAKE_CURRENT_SOURCE_DIR}/board/idf_compat.h")
+
+# Let board/host_watch.c see each message from the host
+target_link_options(${COMPONENT_LIB} INTERFACE
+    "-Wl,--wrap=command_dispatch"
+    "-Wl,--wrap=command_finalize_config")
 
 # compile_time_request.c is generated from the compiled Klipper objects, so it
 # must be built after them. Keep it in a library of its own: a single build is
