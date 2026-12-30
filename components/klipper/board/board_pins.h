@@ -2,9 +2,7 @@
 // Pins that the board needs for something else, and how to turn off the others.
 // Also used by the bootloader (bootloader_components/outputs_off).
 
-#include "esp_rom_gpio.h" // esp_rom_gpio_connect_out_signal
 #include "hal/gpio_ll.h" // gpio_ll_output_disable
-#include "soc/gpio_sig_map.h" // SIG_GPIO_OUT_IDX
 #include "soc/io_mux_reg.h" // PIN_FUNC_GPIO
 #include "soc/uart_pins.h" // U0TXD_GPIO_NUM
 
@@ -29,8 +27,9 @@
 // button. The pull resistor is weak (about 45 kOhm).
 static inline void pin_off(gpio_dev_t *hw, uint32_t pin) {
   gpio_ll_output_disable(hw, pin);
-  // Also detach the PWM, which can enable the output by itself
-  esp_rom_gpio_connect_out_signal(pin, SIG_GPIO_OUT_IDX, false, false);
+  // Also detach the PWM, which can enable the output by itself. Do not use
+  // esp_rom_gpio_connect_out_signal() here: it enables the output.
+  gpio_ll_matrix_out_default(hw, pin);
   gpio_ll_pullup_dis(hw, pin);
   gpio_ll_pulldown_en(hw, pin);
   gpio_ll_func_sel(hw, pin, PIN_FUNC_GPIO);
