@@ -1,0 +1,11 @@
+menu "Video"
+
+    config KLIPPER_VIDEO
+        bool "Camera and WiFi"
+        default y
+        depends on KLIPPER_ESP32S3_CAM_PINS && SPIRAM
+        help
+            Stream the camera over WiFi. Klipper keeps core 0 for itself, the
+            video uses core 1.
+
+endmenu

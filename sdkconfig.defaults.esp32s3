@@ -3,7 +3,31 @@ CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
-# Klipper does not need the PSRAM: start without it if it does not answer
-CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+# Run the code from the PSRAM: saving a setting in flash would otherwise freeze
+# both cores, and Klipper with them
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# Klipper waits for the board: do not test the memory at each start (0.4s)
+CONFIG_SPIRAM_MEMTEST=n
+
+# Two places for the firmware
+CONFIG_PARTITION_TABLE_CUSTOM=y
+# After an update over WiFi, go back to the old firmware if the new one fails
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Core 0 belongs to Klipper: WiFi, network and camera on core 1
+CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y
+CONFIG_ESP_TIMER_SHOW_EXPERIMENTAL=y
+CONFIG_ESP_TIMER_TASK_AFFINITY_CPU1=y
+CONFIG_ESP_TIMER_ISR_AFFINITY_CPU1=y
+CONFIG_ESP_WIFI_TASK_PINNED_TO_CORE_1=y
+CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU1=y
+CONFIG_CAMERA_CORE1=y
+
+# Enough room to send several pictures at once
+CONFIG_LWIP_MAX_SOCKETS=16
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=32768
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
 
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y

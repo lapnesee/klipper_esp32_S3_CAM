@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caméra de l'imprimante</title>
+<style>
+:root { color-scheme: light dark; --line: #8886; --accent: #0a7d5a; }
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 60rem; padding: 1rem; }
+h1 { font-size: 1.25rem; margin: 0 0 1rem; }
+h2 { font-size: 1rem; margin: 0 0 .75rem; }
+img { display: block; width: 100%; aspect-ratio: 16/9; max-height: 85vh; object-fit: contain; background: #111; }
+form { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1rem; display: grid; gap: .75rem; max-width: 26rem; }
+label { display: grid; gap: .25rem; }
+label.line { display: flex; align-items: center; gap: .5rem; }
+input, select, button { font: inherit; padding: .5rem; box-sizing: border-box; }
+label.line input { width: 1.25rem; height: 1.25rem; }
+button { background: var(--accent); color: #fff; border: 0; border-radius: .25rem; cursor: pointer; min-height: 2.75rem; }
+button:disabled { opacity: .6; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#state { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Caméra de l'imprimante</h1>
+<img id="video" alt="Image de la caméra" hidden>
+<button id="play" type="button" hidden>Montrer l'image</button>
+<p id="state" role="status">Chargement…</p>
+
+<form id="wifi" action="/wifi" hidden>
+<h2>Relier la carte à ton WiFi</h2>
+<label>Nom du réseau (2,4 GHz)<input name="ssid" required maxlength="32" autocapitalize="none"></label>
+<label>Mot de passe du réseau<input name="password" type="password" maxlength="64"></label>
+<label>Mot de passe d'administration à choisir (8 caractères ou plus)<input name="admin" type="password" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+<button>Enregistrer</button>
+<output></output>
+<small>Si la carte ne rejoint pas ton réseau, appuie 5 secondes sur son bouton BOOT, puis recommence.</small>
+</form>
+
+<form id="settings" action="/settings" hidden>
+<h2>Réglages de l'image</h2>
+<label>Taille<select name="size"></select></label>
+<label>Compression (4 : meilleure image, 40 : plus léger)<input name="quality" type="number" min="4" max="40" required></label>
+<label>Luminosité<input name="brightness" type="range" min="-2" max="2"></label>
+<label>Rotation<select name="rotate">
+<option value="0">Aucune</option>
+<option value="1">90° vers la droite</option>
+<option value="3">90° vers la gauche (−90°)</option>
+<option value="2">180°</option>
+</select></label>
+<label>Mot de passe d'administration<input name="admin" type="password" required autocomplete="current-password"></label>
+<button>Enregistrer</button>
+<output></output>
+</form>
+
+<form id="update" action="/update" hidden>
+<h2>Mise à jour de la carte</h2>
+<p id="firmware"></p>
+<label>Fichier klipper.bin<input name="file" type="file" accept=".bin" required></label>
+<label>Mot de passe d'administration<input name="admin" type="password" required autocomplete="current-password"></label>
+<button>Mettre à jour</button>
+<output></output>
+<small>Arrête d'abord Klipper. Si la nouvelle version ne démarre pas, la carte reprend l'ancienne.</small>
+</form>
+
+<script>
+const $ = id => document.getElementById(id);
+const video = $('video'), settings = $('settings');
+let filled = false, playing = false;
+
+function play() {
+  playing = true;
+  $('play').hidden = true;
+  video.hidden = false;
+  video.src = '/stream?' + Date.now();
+}
+$('play').onclick = play;
+video.onerror = () => setTimeout(play, 3000);
+
+async function refresh() {
+  try {
+    const s = await (await fetch('/status')).json();
+    $('wifi').hidden = !s.wifi.setup;
+    settings.hidden = $('update').hidden = s.wifi.setup;
+    $('firmware').textContent = 'Version installée : ' + s.firmware.version + ' (' + s.firmware.built + ')'
+      + (s.klipper ? '. Klipper utilise la carte.' : '');
+    video.style.aspectRatio = s.settings.rotate % 2 ? '9/16' : '16/9';
+    // The camera disturbs the WiFi: not while the user fills in the form
+    if (!playing) s.wifi.setup ? $('play').hidden = false : play();
+    if (!filled) {
+      s.settings.sizes.forEach((name, i) => settings.size.add(new Option(name, i)));
+      for (const k of ['size', 'quality', 'brightness', 'rotate']) settings[k].value = s.settings[k];
+      filled = true;
+    }
+    const errors = {
+      'Camera not found': 'Caméra introuvable : vérifie sa nappe',
+      'The camera sends no picture': "La caméra n'envoie pas d'image",
+      'Not enough memory': 'Mémoire insuffisante',
+    };
+    const parts = [s.camera.error ? errors[s.camera.error] || s.camera.error
+      : playing ? s.camera.fps.toLocaleString('fr') + ' images par seconde' : 'Caméra prête'];
+    parts.push('spectateurs : ' + s.camera.viewers + ' sur 3');
+    if (s.wifi.connected) parts.push('signal WiFi : ' + s.wifi.rssi + ' dBm');
+    $('state').textContent = parts.join(' · ');
+  } catch (e) {
+    $('state').textContent = 'La carte ne répond pas';
+  }
+}
+
+for (const form of document.forms) form.onsubmit = async event => {
+  event.preventDefault();
+  const button = form.querySelector('button'), output = form.querySelector('output');
+  const request = {method: 'POST'};
+  if (form.file) {
+    request.body = form.file.files[0];
+    request.headers = {'X-Admin-Password': encodeURIComponent(form.admin.value)};
+    // The camera slows down the reception
+    video.removeAttribute('src');
+  } else {
+    request.body = new URLSearchParams(new FormData(form));
+  }
+  button.disabled = true;
+  output.textContent = 'Envoi…';
+  try {
+    const answer = await fetch(form.action, request);
+    output.textContent = await answer.text();
+    if (answer.ok) form.admin.value = '';
+  } catch (e) {
+    output.textContent = 'La carte ne répond pas';
+  }
+  button.disabled = false;
+  if (form.file) setTimeout(play, 5000);
+};
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

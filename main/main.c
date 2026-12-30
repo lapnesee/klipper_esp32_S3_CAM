@@ -10,6 +10,7 @@
 #include "freertos/task.h"
 #include "esp_system.h" // esp_register_shutdown_handler
 #include "esp_task_wdt.h"
+#include "video.h"
 
 DECL_CONSTANT_STR("MCU", "esp32");
 
@@ -43,6 +44,12 @@ void app_main(void)
     gpio_outputs_off();
     ESP_ERROR_CHECK(esp_register_shutdown_handler(gpio_outputs_off));
 
+    // Klipper has core 0 for itself, above everything that ESP-IDF runs there.
     // 16KB stack: Klipper's scheduler + command dispatch need headroom
-    xTaskCreatePinnedToCore(main_task, "main_task", 16384, NULL, 20, NULL, 0);
+    xTaskCreatePinnedToCore(main_task, "main_task", 16384, NULL,
+                            configMAX_PRIORITIES - 2, NULL, 0);
+
+#ifdef CONFIG_KLIPPER_VIDEO
+    video_start(host_is_connected);
+#endif
 }

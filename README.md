@@ -96,6 +96,32 @@ This project includes the complete Klipper firmware as a Git submodule located i
 
 ---
 
+## Camera
+
+User guide in French: [LISEZMOI.md](LISEZMOI.md). Example of Klipper configuration: [espcam.cfg](espcam.cfg).
+
+The camera of the board is streamed over WiFi. It runs on core 1, Klipper keeps core 0 for itself. To build without it, disable "Camera and WiFi" in `idf.py menuconfig`.
+
+1. At the first start, the board opens its own network `ESPCAM-xxxx`. Its password is in the logs of UART0 (`Setup network ...`).
+2. Connect to it and open `http://192.168.4.1/`. On a phone, turn mobile data off first. Enter the name and password of your 2.4 GHz WiFi, and choose an administrator password for the page.
+3. The board joins your WiFi and writes its address in the logs (`Connected: http://...`). It never gives up if the WiFi is lost.
+
+| Address | Content |
+| --- | --- |
+| `/` | Page with the video and the settings |
+| `/stream` | MJPEG stream, 3 viewers at most |
+| `/snapshot` | One picture |
+| `/status` | State of the board, in JSON |
+| `/update` | Firmware update, used by the page |
+
+- **Everybody on your WiFi can watch the camera.** Only the settings need the password. Do not make the board reachable from the Internet.
+- The page can turn the picture by 90, 180 or -90 degrees. Quarter turns are an EXIF tag in each picture: browsers obey it, some other programs ignore it.
+- The page can also update the firmware with `build/klipper.bin`. The board refuses while Klipper uses it, and goes back to the previous firmware at the next restart if the new one did not reach the WiFi. This needs the bootloader of this project: flash once over USB first.
+- Hold the BOOT button for 5 seconds to forget the WiFi and choose another one.
+- The camera disturbs the WiFi reception of the board, so it is off when nobody watches. Keep the board near the access point.
+
+---
+
 ## Troubleshooting
 
 - **Build Errors:** Ensure ESP-IDF is correctly installed and environment variables are set.

@@ -8,6 +8,9 @@ int set_close_on_exec(int fd);
 int console_setup(char *name);
 int console_check_event(void);
 
+// host_watch.c
+_Bool host_is_connected(void);
+
 // timer.c
 int timer_check_periodic(uint32_t *ts);
 void timer_disable_signals(void);
