@@ -3,6 +3,7 @@
 // This file may be distributed under the terms of the GNU GPLv3 license.
 
 #include <pthread.h>
+#include <stddef.h>
 #include <string.h>
 #include "esp_random.h"
 #include "mbedtls/constant_time.h"
@@ -13,6 +14,10 @@
 
 #define NAMESPACE "video"
 #define HASH_ROUNDS 5000
+// The first settings are saved together, and lost if their size changes: with
+// them the WiFi. The ones added since have their own key, so that a board can
+// be updated, or go back to its previous firmware, and keep its settings.
+#define FIRST_SETTINGS_SIZE offsetof(struct settings, adapt)
 
 struct admin {
     uint8_t salt[16], hash[32];
@@ -20,7 +25,7 @@ struct admin {
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct settings current = {
-    .size = 2, .quality = 12,
+    .size = 2, .quality = 12, .adapt = true,
 };
 static struct admin admin;
 static bool has_admin;
@@ -67,7 +72,8 @@ esp_err_t settings_init(void)
         return ESP_OK;
     if (err)
         return err;
-    load(h, "settings", &current, sizeof(current));
+    load(h, "settings", &current, FIRST_SETTINGS_SIZE);
+    load(h, "adapt", &current.adapt, sizeof(current.adapt));
     struct admin a = {0}, none = {0};
     load(h, "admin", &a, sizeof(a));
     has_admin = memcmp(&a, &none, sizeof(a)) != 0;
@@ -86,7 +92,9 @@ void settings_get(struct settings *s)
 esp_err_t settings_save(const struct settings *s)
 {
     pthread_mutex_lock(&lock);
-    esp_err_t err = save("settings", s, sizeof(*s));
+    esp_err_t err = save("settings", s, FIRST_SETTINGS_SIZE);
+    if (!err)
+        err = save("adapt", &s->adapt, sizeof(s->adapt));
     if (!err)
         current = *s;
     pthread_mutex_unlock(&lock);

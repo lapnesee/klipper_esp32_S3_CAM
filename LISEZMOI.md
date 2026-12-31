@@ -61,7 +61,8 @@ Si la nouvelle version plante au démarrage, l'ancienne revient seule. Si elle n
 
 | Problème | À faire |
 | --- | --- |
-| Image saccadée | Rapprocher la carte de la box, ou choisir 800x600 |
+| Image saccadée | Rapprocher la carte de la box, ou choisir 800x600. Signal : `rssi` dans `/status`, bon au-dessus de -65, mauvais sous -75 |
+| Image moins fine quand le WiFi est faible | Normal : la carte compresse plus (jusqu'à 30) pour envoyer plus d'images, puis revient à la qualité choisie. Pour l'éviter, décocher « Compression automatique » dans les réglages de l'image |
 | Petits points noirs alignés | Défaut du capteur au-dessus de 800x600 |
 | Première image lente | Normal : la caméra dort quand personne ne regarde (environ 2 s) |
 | La vidéo s'arrête après `FIRMWARE_RESTART` | Normal : la carte redémarre, la vidéo revient en 10 s environ |

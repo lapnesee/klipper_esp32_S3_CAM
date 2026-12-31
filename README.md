@@ -118,6 +118,7 @@ The camera of the board is streamed over WiFi. It runs on core 1, Klipper keeps 
 - The page can turn the picture by 90, 180 or -90 degrees. Quarter turns are an EXIF tag in each picture: browsers obey it, some other programs ignore it.
 - The page can also update the firmware with `build/klipper.bin`. The board refuses while Klipper uses it, and goes back to the previous firmware at the next restart if the new one did not reach the WiFi. This needs the bootloader of this project: flash once over USB first.
 - Hold the BOOT button for 5 seconds to forget the WiFi and choose another one.
+- Over a weak WiFi, the board compresses the pictures more than the settings ask (up to 30) to send more of them. The page can turn this off. `quality` in `/status` is the value in use.
 - The camera disturbs the WiFi reception of the board, so it is off when nobody watches. Keep the board near the access point.
 
 ---

@@ -75,6 +75,8 @@ static void stream_task(void *arg)
         if (!err)
             err = httpd_resp_send_chunk(req, (const char *)f->data, f->len);
         camera_release_frame(f);
+        if (!err)
+            camera_report_send(esp_timer_get_time() - last_frame);
     }
     if (!err)
         httpd_resp_send_chunk(req, NULL, 0);
@@ -149,6 +151,7 @@ static esp_err_t get_status(httpd_req_t *req)
     cJSON_AddNumberToObject(c, "fps", (int)(cam.fps * 10 + .5) / 10.);
     cJSON_AddNumberToObject(c, "frames", cam.frames);
     cJSON_AddNumberToObject(c, "dropped", cam.dropped);
+    cJSON_AddNumberToObject(c, "quality", cam.quality);
     cJSON_AddNumberToObject(c, "viewers", atomic_load(&viewers));
     cJSON *n = cJSON_AddObjectToObject(root, "wifi");
     cJSON_AddBoolToObject(n, "setup", net.setup);
@@ -172,6 +175,7 @@ static esp_err_t get_status(httpd_req_t *req)
     cJSON_AddNumberToObject(o, "quality", s.quality);
     cJSON_AddNumberToObject(o, "rotate", s.rotate);
     cJSON_AddNumberToObject(o, "brightness", s.brightness);
+    cJSON_AddBoolToObject(o, "adapt", s.adapt);
     const esp_app_desc_t *app = esp_app_get_description();
     char built[40];
     snprintf(built, sizeof(built), "%s %s", app->date, app->time);
@@ -295,16 +299,18 @@ static esp_err_t post_settings(httpd_req_t *req)
     struct settings s;
     settings_get(&s);
     int size = s.size, quality = s.quality, rotate = s.rotate;
-    int brightness = s.brightness;
+    int brightness = s.brightness, adapt = s.adapt;
     if (!get_number(form, "size", 0, camera_size_count - 1, &size)
         || !get_number(form, "quality", 4, 40, &quality)
         || !get_number(form, "rotate", 0, 3, &rotate)
-        || !get_number(form, "brightness", -2, 2, &brightness))
+        || !get_number(form, "brightness", -2, 2, &brightness)
+        || !get_number(form, "adapt", 0, 1, &adapt))
         return send_text(req, "400 Bad Request", "Réglage non valide");
     s.size = size;
     s.quality = quality;
     s.rotate = rotate;
     s.brightness = brightness;
+    s.adapt = adapt;
     if (settings_save(&s))
         return send_text(req, "500 Internal Server Error",
                          "Enregistrement impossible");

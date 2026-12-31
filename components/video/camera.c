@@ -32,6 +32,15 @@ static const char *TAG = "camera";
 // The first pictures are too dark or too bright
 #define SKIPPED_FRAMES 4
 
+// Over a weak WiFi, smaller frames are the only way to send more of them. Above
+// this value they hardly get smaller: 22 kB at least in 1280x720.
+#define WEAKEST_QUALITY 30
+#define SLOW_SEND_US 60000
+// Far enough from SLOW_SEND_US: a frame can be 1.5 times bigger after the change
+#define FAST_SEND_US 30000
+#define ADAPT_US 1000000
+#define FORGET_US 5000000
+
 const struct camera_size camera_sizes[] = {
     {"640x480", FRAMESIZE_VGA},
     {"800x600", FRAMESIZE_SVGA},
@@ -49,6 +58,8 @@ static int64_t wanted_until;
 static bool need_update;
 static const char *sensor_name, *error = "Camera not started";
 static int64_t frame_times[16];
+static int64_t fastest_send; // since the last change, zero if none
+static int quality;
 
 /****************************************************************
  * Frames
@@ -102,6 +113,15 @@ uint32_t camera_last_number(void)
     return number;
 }
 
+void camera_report_send(int64_t us)
+{
+    pthread_mutex_lock(&lock);
+    // One slow viewer must not spoil the picture of the others
+    if (!fastest_send || us < fastest_send)
+        fastest_send = us;
+    pthread_mutex_unlock(&lock);
+}
+
 // The sensor only turns by 180 degrees. For a quarter turn, each picture says
 // how to show it: browsers obey this EXIF tag, and it costs nothing.
 static const uint8_t exif[] = {
@@ -153,6 +173,7 @@ void camera_get_status(struct camera_status *st)
     st->error = error;
     st->frames = last_number;
     st->dropped = dropped;
+    st->quality = quality;
     // Rate of the last 16 frames, zero when the camera is idle
     int64_t last = frame_times[last_number % 16];
     int64_t first = frame_times[(last_number + 1) % 16];
@@ -211,10 +232,46 @@ static bool open_camera(void)
     sensor->set_brightness(sensor, s.brightness);
     pthread_mutex_lock(&lock);
     sensor_name = info ? info->name : "unknown";
+    quality = s.quality;
+    fastest_send = 0;
     error = NULL;
     pthread_mutex_unlock(&lock);
     ESP_LOGI(TAG, "%s, %s", sensor_name, camera_sizes[s.size].name);
     return true;
+}
+
+static void adapt_quality(void)
+{
+    static int64_t next;
+    int64_t now = esp_timer_get_time();
+    if (now < next)
+        return;
+    struct settings s;
+    settings_get(&s);
+    if (!s.adapt)
+        // The camera was opened again with the quality of the settings
+        return;
+    pthread_mutex_lock(&lock);
+    int64_t send = fastest_send;
+    int q = quality;
+    fastest_send = 0;
+    pthread_mutex_unlock(&lock);
+    if (!send && now - next < FORGET_US)
+        // No frame was sent yet: look again at the next one
+        return;
+    next = now + ADAPT_US;
+    if (send > SLOW_SEND_US && q < WEAKEST_QUALITY)
+        q = q + 6 < WEAKEST_QUALITY ? q + 6 : WEAKEST_QUALITY;
+    else if (send < FAST_SEND_US && q > s.quality)
+        q = q - 3 > s.quality ? q - 3 : s.quality;
+    else
+        return;
+    sensor_t *sensor = esp_camera_sensor_get();
+    if (sensor->set_quality(sensor, q))
+        return;
+    pthread_mutex_lock(&lock);
+    quality = q;
+    pthread_mutex_unlock(&lock);
 }
 
 static void camera_task(void *arg)
@@ -264,6 +321,7 @@ static void camera_task(void *arg)
         else
             publish(fb);
         esp_camera_fb_return(fb);
+        adapt_quality();
     }
 }
 

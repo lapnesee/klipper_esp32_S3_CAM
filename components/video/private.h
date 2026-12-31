@@ -20,6 +20,8 @@ struct settings {
     uint8_t quality;   // 4 (best) to 40
     uint8_t rotate;    // quarter turns to the right
     int8_t brightness; // -2 to 2
+    // Kept apart in flash, see settings.c: add new settings below
+    bool adapt;        // compress more when the WiFi is slow
 };
 
 esp_err_t settings_init(void);
@@ -56,6 +58,7 @@ struct camera_status {
     const char *error;  // NULL if all is well
     float fps;
     uint32_t frames, dropped;
+    int quality; // in use now, see camera_report_send()
 };
 
 void camera_start(void);
@@ -66,6 +69,9 @@ void camera_update(void);
 struct frame *camera_get_frame(uint32_t after, int timeout_ms);
 void camera_release_frame(struct frame *f);
 uint32_t camera_last_number(void);
+// Time a viewer needed to send a frame. When it is too long for all of them,
+// the frames are compressed more than the settings ask, if they allow it.
+void camera_report_send(int64_t us);
 void camera_get_status(struct camera_status *st);
 
 /****************************************************************
